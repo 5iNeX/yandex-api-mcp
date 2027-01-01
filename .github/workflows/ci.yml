@@ -82,17 +82,7 @@ jobs:
       - name: Build public image
         run: docker build -t yandex-api-mcp:ci .
       - name: MCP health smoke with dummy credentials
-        run: |
-          docker run -d -e MCP_PUBLIC_READONLY=false -e MCP_EDITION=pro --name yandex-api-mcp-ci -e YANDEX_OAUTH_TOKEN=dummy -e YANDEX_ACCESS_TOKEN=dummy -e MCP_BIND_HOST=0.0.0.0 -p 127.0.0.1:8001:8001 yandex-api-mcp:ci
-          for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8001/healthz | grep -q '"status":"ok"'; then
-              node scripts/smoke.mjs --docker
-              exit 0
-            fi
-            sleep 1
-          done
-          docker logs yandex-api-mcp-ci
-          exit 1
+        run: ./scripts/docker-smoke.sh
 
   installer-python:
     runs-on: ubuntu-24.04
@@ -104,6 +94,6 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install pytest
+      - run: python -m pip install pytest pytest-asyncio
       - run: python -m compileall -q installer scripts/yp_api.py
       - run: python -m pytest -q tests/test_installer.py tests/test_yp_api.py

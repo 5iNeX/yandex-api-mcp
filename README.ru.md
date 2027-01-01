@@ -50,8 +50,10 @@ OAuth не создаёт права на чужие сайты и кабине�
 
 ## Шаг 2. Установите приложение
 
+Проверьте исходники перед запуском установщика. Если уже опубликован стабильный релиз, выберите его тег после клонирования.
+
 ```bash
-git clone --branch v1.0.0 https://github.com/5iNeX/yandex-api-mcp.git
+git clone https://github.com/5iNeX/yandex-api-mcp.git
 cd yandex-api-mcp
 sudo ./install.sh
 ```

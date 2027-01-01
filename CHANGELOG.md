@@ -2,8 +2,9 @@
 
 All notable changes to this MCP project will be documented in this file.
 
-## 1.0.0 - 2027-01-01
+## 1.0.0 - Unreleased
 
+- Made container smoke tests reproducible locally with disposable state, a random loopback port and both HTTP transports.
 - Added stateless Streamable HTTP alongside stdio and SSE, exact Origin filtering and an explicit public catalog of 151 tools.
 - Hardened OAuth and service error handling, bounded Direct report polling, fixed project and sandbox selection, and improved Audience and Wordstat handling.
 - Require explicit UTM campaign mappings for joins. Restrict public dashboard files to MCP_DASHBOARD_ROOT and escape inline JSON.

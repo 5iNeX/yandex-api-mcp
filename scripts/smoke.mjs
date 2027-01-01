@@ -7,9 +7,10 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 
 const expected = JSON.parse(readFileSync("gateway/public-tools.json", "utf8"));
+const endpoint = `http://127.0.0.1:${Number(process.env.MCP_SMOKE_PORT || 8001)}`;
 const transports = process.argv.includes("--docker")
-  ? [new StreamableHTTPClientTransport(new URL("http://127.0.0.1:8001/mcp")),
-     new SSEClientTransport(new URL("http://127.0.0.1:8001/sse"))]
+  ? [new StreamableHTTPClientTransport(new URL("/mcp", endpoint)),
+     new SSEClientTransport(new URL("/sse", endpoint))]
   : [new StdioClientTransport({
       command: process.execPath, args: ["gateway/index.mjs"],
       env: {

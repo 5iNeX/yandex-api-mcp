@@ -17,6 +17,8 @@ diff -u docs/tools.md catalog.md
 rm catalog.md
 ```
 
+To verify both HTTP transports and the immutable public edition in a disposable container, run `docker build -t yandex-api-mcp:ci . && ./scripts/docker-smoke.sh`. The script uses a random loopback port and removes its test container.
+
 The smoke check starts both backends with dummy credentials, lists tools and reads local profiles. No Yandex account is needed. For a real local stdio connection, set YANDEX_OAUTH_TOKEN in the client's secret environment, set YANDEX_PYTHON to the absolute path of the virtual environment's Python and run `node gateway/index.mjs` from the checkout. Avoid real credentials during development. Do not run live probes in PRs.
 
 ## Where changes belong

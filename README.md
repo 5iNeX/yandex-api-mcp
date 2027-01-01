@@ -24,11 +24,11 @@ The Node.js gateway combines the TypeScript core and Python services. It also ex
 Use a trusted Linux host with systemd, Git, Python 3.10+, sudo, [Docker Engine](https://docs.docker.com/engine/install/) and Compose v2. For a development checkout without the system installer, see [Contributing](CONTRIBUTING.md).
 
 1. Create a [Yandex OAuth app](https://oauth.yandex.ru/) with redirect URI `https://oauth.yandex.ru/verification_code`. Enable only the permissions you need from the table. The gateway requires Yandex OAuth at startup, even if you also use Cloud services.
-2. Install from a reviewed release. The installer asks for your Client ID and Client Secret and installs the runtime in `/opt/yandex-api-mcp`. Enter credentials only in the terminal prompts.
+2. Review the checkout before installation. For a stable build, select a published release tag when available. The installer asks for your Client ID and Client Secret and installs the runtime in `/opt/yandex-api-mcp`. Enter credentials only in the terminal prompts.
 3. Authorize the selected services. The example requests Webmaster and Metrika. Add `direct` or `audience` if needed. Follow the browser link and paste the authorization code into the terminal.
 
 ```bash
-git clone --branch v1.0.0 https://github.com/5iNeX/yandex-api-mcp.git
+git clone https://github.com/5iNeX/yandex-api-mcp.git
 cd yandex-api-mcp
 sudo ./install.sh
 sudo yp-api oauth webmaster metrika
