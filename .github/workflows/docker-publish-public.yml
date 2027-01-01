@@ -44,7 +44,7 @@ jobs:
 
       - name: Docker metadata (GHCR)
         id: meta_ghcr
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: |
             ${{ env.GHCR_IMAGE_PUBLIC }}
@@ -57,7 +57,7 @@ jobs:
       - name: Docker metadata (Docker Hub; optional; tags only)
         id: meta_dockerhub
         if: ${{ startsWith(github.ref, 'refs/tags/') && env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != '' }}
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: |
             docker.io/${{ env.DOCKERHUB_USERNAME }}/yandex-api-mcp
