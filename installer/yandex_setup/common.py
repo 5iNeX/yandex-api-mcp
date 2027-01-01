@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from urllib.parse import urlsplit
 from pathlib import Path
 
 ROOT = Path(os.environ.get("YP_HOME", "/opt/yandex-mcp"))
@@ -170,7 +171,8 @@ def rpc_sse(name, arguments=None, timeout=45, method="tools/call"):
 
     try:
         endpoint = event(raw=True)
-        if not endpoint.startswith("/messages/"):
+        route = urlsplit(endpoint)
+        if route.scheme or route.netloc or route.fragment or route.path not in ("/messages", "/messages/"):
             raise RuntimeError("Неожиданный MCP endpoint")
         post(
             endpoint,

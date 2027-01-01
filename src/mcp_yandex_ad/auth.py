@@ -2,18 +2,16 @@
 
 from dataclasses import dataclass
 import logging
-from typing import Any
 
 import requests
 
 from .config import AppConfig
+from .oauth import request_tokens
 
 logger = logging.getLogger("yandex-direct-metrica-mcp")
 
-TOKEN_URL = "https://oauth.yandex.ru/token"
 
-
-@dataclass
+@dataclass(repr=False)
 class AccessToken:
     value: str
     expires_in: int | None = None
@@ -62,13 +60,11 @@ class TokenManager:
         }
 
         try:
-            response = requests.post(TOKEN_URL, data=data, timeout=30)
-            response.raise_for_status()
-        except requests.RequestException as exc:
-            logger.error("Failed to refresh token (%s): %s", self._provider, exc)
+            payload = request_tokens(data, 30)
+        except (requests.RequestException, ValueError) as exc:
+            logger.error("Failed to refresh token (%s): %s", self._provider, type(exc).__name__)
             return None
 
-        payload: dict[str, Any] = response.json()
         return AccessToken(
             value=payload.get("access_token", ""),
             expires_in=payload.get("expires_in"),

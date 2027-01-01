@@ -27,6 +27,11 @@ def _to_payload(accounts: dict[str, AccountProfile]) -> dict[str, Any]:
 
 
 def _write_atomic(path: Path, payload: dict[str, Any]) -> None:
+    # Serializing a unified project as a legacy account would discard other services.
+    if path.exists():
+        existing = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(existing, dict) and "projects" in existing:
+            raise ValueError("Unified project registries are read-only through accounts tools.")
     if not path.parent.exists():
         raise FileNotFoundError(f"Accounts registry directory does not exist: {path.parent}")
     tmp_path = path.with_name(f"{path.name}.tmp")

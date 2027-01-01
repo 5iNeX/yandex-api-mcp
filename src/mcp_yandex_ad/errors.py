@@ -117,9 +117,7 @@ def _sanitize_url(url: str | None) -> str | None:
     if not url:
         return None
     parts = urlsplit(url)
-    if not parts.scheme or not parts.netloc:
-        return url
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+    return urlunsplit((parts.scheme, parts.netloc.rsplit("@", 1)[-1], parts.path, "", ""))
 
 
 def _extract_http_info(exc: Exception) -> dict[str, Any]:

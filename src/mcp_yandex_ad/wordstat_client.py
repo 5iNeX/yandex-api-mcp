@@ -57,7 +57,7 @@ def _normalize_period(value: Any) -> str:
     return aliases.get(normalized, normalized)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class WordstatClient:
     folder_id: str
     api_key: str | None = None
@@ -67,7 +67,7 @@ class WordstatClient:
 
     def _payload(self, payload: dict[str, Any] | None) -> dict[str, Any]:
         body = dict(payload or {})
-        body.setdefault("folderId", self.folder_id)
+        body["folderId"] = self.folder_id
         if isinstance(body.get("regions"), list):
             body["regions"] = [str(item) for item in body["regions"]]
         if isinstance(body.get("devices"), list):
@@ -90,9 +90,9 @@ class WordstatClient:
         }
         body = self._payload(payload)
         try:
-            resp = requests.post(url, headers=headers, json=body, timeout=self.timeout_seconds)
+            resp = requests.post(url, headers=headers, json=body, timeout=self.timeout_seconds, allow_redirects=False)
         except requests.RequestException as exc:
-            raise WordstatError(str(exc)) from exc
+            raise WordstatError("Search API request failed") from exc
         if resp.status_code < 200 or resp.status_code >= 300:
             # Keep response attached for error normalization (status, endpoint, request_id header).
             raise WordstatError(f"Wordstat API error (HTTP {resp.status_code})", response=resp)

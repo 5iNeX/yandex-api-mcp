@@ -1,5 +1,9 @@
 import { readFileSync } from "node:fs";
 
+// Fail closed when a dependency or plug-in starts advertising new tools.
+const PUBLIC_TOOLS = new Set(JSON.parse(readFileSync(new URL("./public-tools.json", import.meta.url), "utf8")));
+const LOG_READ_ACTIONS = ["allinfo", "info", "download", "evaluate"];
+
 const WRITE_NAMES = new Set([
   "yandex_webmaster_hosts_add", "yandex_webmaster_hosts_delete",
   "yandex_webmaster_verification_start", "yandex_webmaster_sitemaps_add",
@@ -34,7 +38,7 @@ export function isWriteTool(name) {
 
 export function isWriteCall(name, args = {}) {
   return isWriteTool(name) ||
-    (name === "metrica.logs_export" && ["create", "clean", "cancel"].includes(String(args.action || "").toLowerCase()));
+    (name === "metrica.logs_export" && !LOG_READ_ACTIONS.includes(args.action ?? "allinfo"));
 }
 
 export function isDestructiveTool(name) {
@@ -48,14 +52,14 @@ export function isPublicReadOnly() {
 }
 
 export function allowedTool(tool) {
-  return !isPublicReadOnly() || !isWriteTool(tool.name);
+  return !isPublicReadOnly() || (PUBLIC_TOOLS.has(tool.name) && !isWriteTool(tool.name));
 }
 
 export function guardCall(name, args = {}) {
-  if (isPublicReadOnly() && isWriteCall(name, args)) throw new Error("Write operation disabled by public/read-only policy");
+  if (isPublicReadOnly() && (!PUBLIC_TOOLS.has(name) || isWriteCall(name, args))) throw new Error("Write operation disabled by public/read-only policy");
   if (!isWriteCall(name, args)) return null;
   if (args.confirm !== true) {
-    return { content: [{ type: "text", text: JSON.stringify({ preview: true, tool: name, arguments: args, note: "No API mutation performed. Call again with confirm:true to execute." }) }] };
+    return { content: [{ type: "text", text: JSON.stringify({ preview: true, tool: name, note: "No API mutation performed. Call again with confirm:true to execute." }) }] };
   }
   const destructive = isDestructiveTool(name) ||
     (name === "metrica.logs_export" && ["clean", "cancel"].includes(String(args.action || "").toLowerCase())) ||
@@ -63,8 +67,7 @@ export function guardCall(name, args = {}) {
   if (destructive && args.destructive_confirmation !== name) {
     throw new Error(`Destructive operation requires destructive_confirmation: ${name}`);
   }
-  const batch = Object.values(args.params || {}).find((v) => Array.isArray(v));
-  if (Array.isArray(batch) && batch.length > 50) throw new Error("Batch write limit is 50 items");
+  if (Object.values(args.params || {}).some(v => Array.isArray(v) && v.length > 50)) throw new Error("Batch write limit is 50 items");
   if (/^yandex_direct_(?:campaigns_manage|bids_set)$/.test(name) && !Array.isArray(args.money_deltas)) {
     throw new Error("Budget or bid write requires explicit money_deltas for limit checks");
   }

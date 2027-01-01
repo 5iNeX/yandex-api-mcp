@@ -700,9 +700,10 @@ def _hf_tools() -> list[Tool]:
             description="Human-friendly: join Direct daily performance with Metrica daily visits using a stable UTMCampaign value.",
             inputSchema={
                 "type": "object",
+                "required": ["campaign_id", "utm_campaign", "counter_id", "date_from", "date_to"],
                 "properties": {
                     "campaign_id": {"type": "integer", "description": "Direct campaign id."},
-                    "campaign_name": {"type": "string", "description": "Optional campaign name (used to infer utm_campaign)."},
+                    "campaign_name": {"type": "string", "description": "Optional display name, never used to infer utm_campaign."},
                     "utm_campaign": {"type": "string", "description": "Explicit ym:s:UTMCampaign value to match in Metrica."},
                     "counter_id": {"type": "string", "description": "Metrica counter id."},
                     "date_from": {"type": "string", "description": "YYYY-MM-DD."},
@@ -768,7 +769,7 @@ def tool_definitions(config: AppConfig | None = None) -> list[Tool]:
                         "description": "Optional Metrica goal IDs. When set, dashboard will include leads based on goal{ID}reaches (best effort).",
                     },
                     "dashboard_slug": {"type": "string", "description": "Optional suffix for output file names."},
-                    "output_dir": {"type": "string", "description": "When set, write HTML+JSON files to this directory."},
+                    "output_dir": {"type": "string", "description": "Write HTML and JSON under MCP_DASHBOARD_ROOT (default /data/dashboards)."},
                     "include_raw_reports": {"type": "boolean", "description": "Include raw Direct/Metrica payloads in output data (default: true)."},
                     "include_wordstat": {"type": "boolean", "description": "Include Wordstat suggestions block (default: false)."},
                     "include_audience": {"type": "boolean", "description": "Include Audience segments blocks (default: false)."},

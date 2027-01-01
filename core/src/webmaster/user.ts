@@ -8,7 +8,7 @@ export function registerUserTools(server: McpServer): void {
     {},
     async () => {
       const client = getClient();
-      const data = await client.request<{ user_id: number }>("GET", "/v4/user");
+      const data = await client.request<{ user_id: number }>("GET", "/v4/user", { service: "webmaster" });
       return {
         content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }],
       };

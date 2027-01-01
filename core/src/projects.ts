@@ -79,12 +79,18 @@ export function parseRegistry(raw: unknown, envToken?: string): Project[] {
 
 export function loadProjectsFromEnv(): Project[] {
   const configPath = process.env.YANDEX_PROJECTS_CONFIG ?? "./projects.json";
-  const envToken = process.env.YANDEX_OAUTH_TOKEN;
+  const envToken = process.env.YANDEX_OAUTH_TOKEN || process.env.YANDEX_ACCESS_TOKEN;
   let raw: unknown = null;
   if (existsSync(configPath)) {
-    raw = JSON.parse(readFileSync(configPath, "utf8"));
+    try { raw = JSON.parse(readFileSync(configPath, "utf8")); }
+    catch { throw new Error("Cannot read projects JSON. Check file permissions and format."); }
   }
-  return parseRegistry(raw, envToken);
+  const projects = parseRegistry(raw, envToken);
+  for (const project of projects) {
+    if (/^(1|true|yes)$/i.test(process.env.YANDEX_DIRECT_SANDBOX ?? "")) project.direct.sandbox = true;
+    project.direct.client_login ??= process.env.YANDEX_DIRECT_CLIENT_LOGIN || null;
+  }
+  return projects;
 }
 
 export class ProjectRegistry {

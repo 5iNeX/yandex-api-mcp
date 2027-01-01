@@ -12,7 +12,7 @@ OAUTH_AUTHORIZE_URL = "https://oauth.yandex.ru/authorize"
 OAUTH_TOKEN_URL = "https://oauth.yandex.ru/token"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class OAuthTokens:
     access_token: str
     refresh_token: str | None
@@ -38,6 +38,18 @@ def build_authorize_url(
     return f"{OAUTH_AUTHORIZE_URL}?{urlencode(params)}"
 
 
+def request_tokens(data: dict[str, str], timeout_seconds: int) -> dict[str, Any]:
+    # Redirects must never forward an OAuth code, refresh token or client secret.
+    response = requests.post(OAUTH_TOKEN_URL, data=data, timeout=timeout_seconds, allow_redirects=False)
+    response.raise_for_status()
+    if not 200 <= response.status_code < 300:
+        raise requests.HTTPError("Unexpected OAuth response", response=response)
+    payload = response.json()
+    if not isinstance(payload, dict) or not isinstance(payload.get("access_token"), str) or not payload["access_token"].strip():
+        raise ValueError("OAuth response is missing an access token")
+    return payload
+
+
 def exchange_code_for_tokens(
     *,
     code: str,
@@ -55,9 +67,7 @@ def exchange_code_for_tokens(
     if redirect_uri:
         data["redirect_uri"] = redirect_uri
 
-    response = requests.post(OAUTH_TOKEN_URL, data=data, timeout=timeout_seconds)
-    response.raise_for_status()
-    payload: dict[str, Any] = response.json()
+    payload = request_tokens(data, timeout_seconds)
     return OAuthTokens(
         access_token=str(payload.get("access_token") or ""),
         refresh_token=payload.get("refresh_token"),

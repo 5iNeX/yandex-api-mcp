@@ -48,3 +48,22 @@ test("Logs API mixed tool guards create, clean and cancel while retaining reads"
   assert.match(guardCall("metrica.logs_export", { action: "create" }).content[0].text, /preview/);
   assert.throws(() => guardCall("metrica.logs_export", { action: "clean", confirm: true }), /destructive_confirmation/);
 });
+
+test("unknown tools and Logs actions are unavailable in the public build", () => {
+  process.env.MCP_EDITION = "public";
+  for (const name of ["future.extension", "direct.hf.report_unapproved", "dashboard.sync.run"]) {
+    assert.equal(allowedTool({ name }), false);
+    assert.throws(() => guardCall(name), /disabled/);
+  }
+  assert.throws(() => guardCall("metrica.logs_export", { action: "future" }), /disabled/);
+  assert.equal(guardCall("metrica.logs_export"), null);
+});
+
+test("preview does not echo credentials and each array is subject to the batch cap", () => {
+  process.env.MCP_EDITION = "pro";
+  process.env.MCP_PUBLIC_READONLY = "false";
+  assert.doesNotMatch(JSON.stringify(guardCall("accounts.upsert", { token: "secret-example" })), /secret-example/);
+  assert.throws(() => guardCall("yandex_direct_ads_manage", {
+    confirm: true, params: { First: [], Ads: Array(51) }
+  }), /50/);
+});

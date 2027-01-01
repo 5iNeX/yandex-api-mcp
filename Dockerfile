@@ -15,7 +15,8 @@ COPY --from=node-build /app/core/node_modules ./core/node_modules
 COPY --from=node-build /app/core/dist ./core/dist
 COPY package.json ./
 COPY gateway ./gateway
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md LICENSE NOTICE ./
+COPY core/LICENSE ./core/LICENSE
 COPY src ./src
 COPY docs/templates/dashboard-template-option1-2026-01-28.html ./docs/templates/dashboard-template-option1-2026-01-28.html
 ARG MCP_EDITION=public

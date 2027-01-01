@@ -1,0 +1,16 @@
+Yandex API MCP
+https://github.com/5iNeX/yandex-api-mcp
+
+The Python server and deployment work build on
+https://github.com/georgy-agaev/yandex-direct-metrica-mcp
+under the Apache License 2.0 (see LICENSE). This distribution modifies
+the server, API adapters, deployment, tests and documentation.
+
+The TypeScript component in core/ is adapted from
+https://github.com/webkoth/yandex-mcp
+Copyright (c) 2026 Minas Sarkisyan. MIT license (see core/LICENSE).
+Changes include gateway integration, project configuration, authentication,
+read-only restrictions and API handling.
+
+Yandex and product names belong to their respective owners.
+This independent project is not endorsed by Yandex or OpenAI.

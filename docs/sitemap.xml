@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://georgy-agaev.github.io/yandex-direct-metrica-mcp/</loc></url>
-  <url><loc>https://georgy-agaev.github.io/yandex-direct-metrica-mcp/ru/</loc></url>
-  <url><loc>https://georgy-agaev.github.io/yandex-direct-metrica-mcp/demo/</loc></url>
-  <url><loc>https://georgy-agaev.github.io/yandex-direct-metrica-mcp/demo/dashboard-option1.html</loc></url>
-  <url><loc>https://georgy-agaev.github.io/yandex-direct-metrica-mcp/demo/launch-playbook.html</loc></url>
+  <url><loc>https://5inex.github.io/yandex-api-mcp/</loc></url>
+  <url><loc>https://5inex.github.io/yandex-api-mcp/ru/</loc></url>
 </urlset>
-

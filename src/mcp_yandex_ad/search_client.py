@@ -152,7 +152,7 @@ def build_search_serp_payload(
     return payload, meta
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class SearchApiClient:
     folder_id: str
     api_key: str | None = None
@@ -174,9 +174,9 @@ class SearchApiClient:
     def search(self, payload: dict[str, Any]) -> dict[str, Any]:
         url = self.base_url.rstrip("/") + "/search"
         try:
-            resp = requests.post(url, headers=self._headers(), json=payload, timeout=self.timeout_seconds)
+            resp = requests.post(url, headers=self._headers(), json=payload, timeout=self.timeout_seconds, allow_redirects=False)
         except requests.RequestException as exc:
-            raise SearchApiError(str(exc)) from exc
+            raise SearchApiError("Search API request failed") from exc
         if resp.status_code < 200 or resp.status_code >= 300:
             raise SearchApiError(f"Search API error (HTTP {resp.status_code})", response=resp)
         try:

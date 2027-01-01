@@ -1923,6 +1923,9 @@
         },
         "result": {
           "properties": {
+            "attribution_scope": {
+              "const": "aggregate_by_date"
+            },
             "campaign_id": {
               "type": "integer"
             },
@@ -1960,6 +1963,9 @@
             },
             "utm_campaign": {
               "type": "string"
+            },
+            "utm_source_evidence": {
+              "const": "explicit_argument"
             }
           },
           "required": [

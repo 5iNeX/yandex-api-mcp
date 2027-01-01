@@ -28,3 +28,7 @@ Configure OpenAI Secure MCP Tunnel separately with your own Tunnel ID and runtim
 ## Updates and rollback
 
 Back up protected `/opt/yandex-api-mcp/state/` and `secrets/` before updating. Pull a reviewed source revision, rerun `sudo ./install.sh`, then check `doctor` and `verify`. The installer preserves state and secrets. If rollback is needed, restore the previous image/source and only this application's configuration. Be careful with OAuth backups: the refresh token may have rotated since the backup. No routing, DNS, firewall, or host networking change is needed.
+
+## Local HTTP
+
+The gateway's `--sse` mode serves `POST /mcp` (stateless Streamable HTTP, JSON responses), `GET /sse` and `POST /messages` for legacy clients, and `GET /healthz`. Backends are shared across connections. Specify project IDs explicitly. Requests carrying an `Origin` header are denied by default. To allow trusted origins, set `MCP_ALLOWED_ORIGINS` in the gateway environment to exact comma-separated origins including scheme and port. Clients without an `Origin` header can still connect. Keep the port local and authenticate remote users separately.

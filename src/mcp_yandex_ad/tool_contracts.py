@@ -170,6 +170,8 @@ def _join_utm_schema() -> dict[str, Any]:
         "required": ["utm_campaign", "campaign_id", "counter_id", "joined_by_date", "totals", "raw"],
         "properties": {
             "utm_campaign": {"type": "string"},
+            "utm_source_evidence": {"const": "explicit_argument"},
+            "attribution_scope": {"const": "aggregate_by_date"},
             "campaign_id": {"type": "integer"},
             "counter_id": {"type": "string"},
             "joined_by_date": {

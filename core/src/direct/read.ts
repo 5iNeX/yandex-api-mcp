@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { getClient } from "../client.js";
+import { getClient, getProject } from "../client.js";
 
 function asText(data: unknown, units: string | null) {
   return { content: [{ type: "text" as const, text: JSON.stringify({ units, result: data }, null, 2) }] };
@@ -76,12 +76,13 @@ export function registerDirectReadTools(server: McpServer): void {
     },
     async ({ project, dictionary_names }) => {
       const client = getClient(project);
-      const key = `${project ?? ""}:${[...dictionary_names].sort().join(",")}`;
+      const key = JSON.stringify([getProject(project).id, [...dictionary_names].sort()]);
       const cached = dictionaryCache.get(key);
       if (cached && Date.now() - cached.ts < DICTIONARY_TTL_MS) {
         return asText(cached.data, "cached");
       }
       const data = await client.directRequest("dictionaries", "get", { DictionaryNames: dictionary_names });
+      if (dictionaryCache.size >= 32) dictionaryCache.delete(dictionaryCache.keys().next().value!);
       dictionaryCache.set(key, { ts: Date.now(), data });
       return asText(data, client.lastUnits);
     }

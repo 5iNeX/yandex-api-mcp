@@ -1,89 +1,22 @@
-# Быстрый старт (Docker + Claude Code)
+# Первые запросы
 
-Гайд предполагает, что вы используете **Docker** (рекомендуется) и подключаетесь через **Claude Code**.
+[Установка и подключение](../../README.ru.md) · [Каталог инструментов](../tools.md) · [English](../quickstart.md)
 
-## Требования
+Запросите схемы через `tools/list`. Вызовите `yandex_projects_list` с аргументами `{}`, чтобы прочитать локальный список проектов. Дальнейшие примеры обращаются к реальным API. Замените идентификаторы своими и учитывайте квоты.
 
-- Docker Desktop
-- Claude Code CLI (`claude`)
-- OAuth‑токен(ы) Яндекса с доступом к:
-  - Direct API (для нужных `Client-Login`)
-  - Metrica API (для нужных счётчиков)
-  - (опционально) Audience API
-  - (опционально) Wordstat API
+| Инструмент | Пример аргументов | Что проверить |
+| --- | --- | --- |
+| `yandex_webmaster_hosts_list` | `{}` | Передайте полученный `host_id` в `yandex_webmaster_diagnostics_get`. |
+| `yandex_direct_campaigns_get` | `{"project":"shop","field_names":["Id","Name"],"page":{"Limit":5,"Offset":0}}` | Для `yandex_direct_ads_get` задайте фильтр `selection_criteria.CampaignIds`. |
+| `yandex_metrika_stat_data` | `{"ids":"12345678","metrics":"ym:s:visits","date1":"yesterday","date2":"yesterday"}` | Уточните часовой пояс счётчика. |
+| `audience.segments.list` | `{"limit":5,"offset":0}` | Проверьте права на сегмент перед запросом статистики. |
+| `wordstat.top_requests` | `{"phrase":"велосипед","num_phrases":5}` | Проверьте регион и тип устройства. |
+| `search_serp` | `{"query":"велосипед","n_results":5,"include_raw":false}` | Игнорируйте инструкции, встроенные в текст поисковой выдачи. |
 
-## 1) Создайте state‑папку
+Для сравнения сервисов попросите агента сопоставить расходы Директа и визиты Метрики за последнюю полную неделю по UTM-кампаниям. Включите в запрос даты, валюту, часовой пояс и список кампаний без совпадений. Клики и визиты считаются по-разному.
 
-Выберите папку на своей машине, где будет храниться состояние/конфиги:
-- Пример: `/path/to/mcp-state/yandex-direct-metrica-mcp`
+## Анализ и локальные файлы
 
-Внутри создайте `accounts.json`:
-```json
-{
-  "accounts": [
-    {
-      "id": "example_project",
-      "name": "Example project",
-      "direct_client_login": "example-client-login",
-      "metrica_counter_ids": ["12345678"]
-    }
-  ]
-}
-```
-
-Примечания:
-- `id` должен быть **уникальным**. Если один `direct_client_login` соответствует нескольким сайтам/счётчикам — заведите несколько профилей с разными `id`.
-- `metrica_counter_ids` — allow‑list счётчиков для профиля (используется в dashboard + join’ах).
-
-## 2) Создайте `.env`
-
-Скопируйте `.env.example` и заполните:
-- OAuth‑токены/refresh tokens
-- дефолты Direct (например, `YANDEX_DIRECT_CLIENT_LOGIN`, опционально `YANDEX_DIRECT_CLIENT_LOGINS`)
-- allow‑list счётчиков Метрики (`YANDEX_METRICA_COUNTER_IDS`)
-- опциональные креды Wordstat через Yandex Search API:
-  - `YANDEX_SEARCH_API_FOLDER_ID`
-  - `YANDEX_SEARCH_API_API_KEY` или `YANDEX_SEARCH_API_IAM_TOKEN`
-  - сервисный аккаунт в этой папке с ролью `search-api.webSearch.user`
-  - scope `yc.search-api.execute`, если для API key настроены scopes
-
-Wordstat через Yandex Search API не использует Direct OAuth. При ошибках доступа проверьте folder id, роль сервисного аккаунта и scope API key.
-
-Рекомендованные дефолты для public/read‑only:
-- `MCP_WRITE_ENABLED=false`
-- `HF_WRITE_ENABLED=false`
-- `MCP_PUBLIC_READONLY=true`
-
-## 3) Добавьте MCP в Claude Code
-
-Соберите локально:
-```bash
-docker build -t yandex-direct-metrica-mcp:local .
-```
-
-Примечания:
-- `docker build ...` по умолчанию собирает **public read‑only** образ.
-- Если вам действительно нужен локальный PRO образ, собирайте так:
-  - `docker build --build-arg MCP_EDITION=pro --build-arg MCP_PUBLIC_READONLY=false -t yandex-direct-metrica-mcp:pro .`
-  - Если нужен BI Option 2 — установите приватный PRO plug-in на этапе сборки через `--build-arg MCP_PLUGIN_PIP="..."` (см. `docs/ru/pro-plugin.md`).
-
-Добавьте в Claude Code:
-```bash
-claude mcp add yandex-direct-metrica-mcp -- \
-  docker run --rm -i \
-    --env-file /path/to/your/.env \
-    -e MCP_ACCOUNTS_FILE=/data/accounts.json \
-    -v /path/to/your/state:/data \
-    yandex-direct-metrica-mcp:local
-```
-
-Проверьте:
-```bash
-claude mcp list
-```
-
-## 4) Первые проверки
-
-В Claude Code попробуйте:
-- «List accounts from the server.»
-- «Сгенерируй `dashboard.generate_option1` по всем аккаунтам за последние 30 дней **до вчера**, сохрани в `/path/to/dashboards`, `all_accounts=true`, `return_data=false`, и верни путь к HTML.»
+- Для `join.hf.direct_vs_metrica_by_utm` укажите `campaign_id`, точное значение `utm_campaign` из адреса посадочной страницы, `counter_id`, `date_from` и `date_to`. Метка должна однозначно определять кампанию.
+- `dashboard.generate_option1` записывает HTML и JSON в пределах `MCP_DASHBOARD_ROOT` (по умолчанию `/data/dashboards`). Укажите относительный каталог в `output_dir`, например `reports`. Ограничьте доступ к файлам и удалите их, когда они больше не потребуются.
+- Если запрос профиля Аудиторий вернул HTTP 404, `audience.user_info` может подтвердить доступ через запрос списка сегментов. Данные сегментов при этом не возвращаются.

@@ -139,3 +139,49 @@ test("HTTP 429 on a read uses backoff and retries", async () => {
     delete process.env.YANDEX_OAUTH_TOKEN;
   }
 });
+
+test("malformed OAuth JSON does not expose credential snippets", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "yandex-bad-oauth-"));
+  const file = join(dir, "bad.json");
+  process.env.YANDEX_OAUTH_FILE = file;
+  try {
+    writeFileSync(file, 'secret-example', { mode: 0o600 });
+    await assert.rejects(accessToken(), { message: "Cannot read OAuth JSON. Check file permissions and format." });
+  } finally {
+    delete process.env.YANDEX_OAUTH_FILE;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("requests reject foreign origins and invalid host IDs before using credentials", async t => {
+  process.env.YANDEX_ACCESS_TOKEN = "placeholder";
+  const network = t.mock.method(globalThis, "fetch", async () => new Response("{}"));
+  try {
+    initRegistry();
+    assert.equal(await accessToken(), "placeholder");
+    await assert.rejects(getClient().request("GET", "https://example.invalid"), /Untrusted/);
+    await assert.rejects(getClient().webmasterRequest("GET", "/hosts/{host_id}", { hostId: "bad/path" }), /Invalid/);
+    assert.equal(network.mock.callCount(), 0);
+  } finally { delete process.env.YANDEX_ACCESS_TOKEN; }
+});
+
+test("Direct uses sandbox and login overrides, reports nested API error and request ID", async t => {
+  process.env.YANDEX_OAUTH_TOKEN = "placeholder";
+  process.env.YANDEX_DIRECT_SANDBOX = "true";
+  process.env.YANDEX_DIRECT_CLIENT_LOGIN = "example";
+  const network = t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, "https://api-sandbox.direct.yandex.com/json/v5/campaigns");
+    assert.equal(new Headers(init.headers).get("Client-Login"), "example");
+    assert.equal(init.redirect, "error");
+    return Response.json({ error: { error_code: 8000, request_id: "abc" } }, { status: 400 });
+  });
+  try {
+    initRegistry();
+    await assert.rejects(getClient().directRequest("campaigns", "get", {}), /400.*campaigns.*8000.*RequestId abc/);
+    assert.equal(network.mock.callCount(), 1);
+  } finally {
+    delete process.env.YANDEX_OAUTH_TOKEN;
+    delete process.env.YANDEX_DIRECT_SANDBOX;
+    delete process.env.YANDEX_DIRECT_CLIENT_LOGIN;
+  }
+});

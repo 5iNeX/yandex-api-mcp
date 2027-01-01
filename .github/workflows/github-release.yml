@@ -9,9 +9,10 @@ permissions:
 
 jobs:
   publish-release:
+    if: github.repository == '5iNeX/yandex-api-mcp' && !github.event.repository.private
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Resolve release notes path
         id: notes
         run: |

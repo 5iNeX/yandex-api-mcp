@@ -2,6 +2,7 @@ from mcp_yandex_ad.config import load_config
 
 
 def test_load_config_write_flags(monkeypatch):
+    monkeypatch.setenv("MCP_EDITION", "pro")
     monkeypatch.setenv("MCP_WRITE_ENABLED", "true")
     monkeypatch.setenv("MCP_WRITE_SANDBOX_ONLY", "false")
     config = load_config()

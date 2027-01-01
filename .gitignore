@@ -16,3 +16,12 @@ secrets/
 *.log
 repos/
 obsidian/
+.env.*
+!.env.example
+*.pem
+*.key
+oauth*.json
+accounts.json
+projects.json
+backups/
+._*

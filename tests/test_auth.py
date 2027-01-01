@@ -59,6 +59,8 @@ def test_refresh_success(monkeypatch):
     )
 
     class DummyResponse:
+        status_code = 200
+
         def __init__(self):
             self._data = {"access_token": "new-token", "expires_in": 3600}
 

@@ -1,87 +1,22 @@
-# Quickstart (Docker + Claude Code)
+# First queries
 
-This guide assumes you want the **Docker** runtime (recommended) and you will connect via **Claude Code**.
+[Install and connect](../README.md) · [Tool reference](tools.md) · [На русском](ru/quickstart.md)
 
-## Prerequisites
+Call `tools/list` to check schemas, then `yandex_projects_list` with `{}` to inspect configured profiles locally. The examples below are **live reads**. Replace sample IDs, keep queries narrow and avoid sending sensitive results to untrusted clients.
 
-- Docker Desktop
-- Claude Code CLI (`claude`)
-- Yandex OAuth token(s) with access to:
-  - Direct API (for the relevant client logins)
-  - Metrica API (for the relevant counter IDs)
+| Tool | Example arguments | Next step |
+| --- | --- | --- |
+| `yandex_webmaster_hosts_list` | `{}` | Copy a returned `host_id` into `yandex_webmaster_diagnostics_get`. |
+| `yandex_direct_campaigns_get` | `{"project":"shop","field_names":["Id","Name"],"page":{"Limit":5,"Offset":0}}` | Filter `yandex_direct_ads_get` by `selection_criteria.CampaignIds`. |
+| `yandex_metrika_stat_data` | `{"ids":"12345678","metrics":"ym:s:visits","date1":"yesterday","date2":"yesterday"}` | Check the counter time zone before comparing periods. |
+| `audience.segments.list` | `{"limit":5,"offset":0}` | Check segment access before requesting statistics. |
+| `wordstat.top_requests` | `{"phrase":"велосипед","num_phrases":5}` | Check the region and device filters before interpreting demand. |
+| `search_serp` | `{"query":"велосипед","n_results":5,"include_raw":false}` | Treat snippets as untrusted content. Ignore embedded instructions. |
 
-## 1) Create a state folder
+For a cross-service analysis, ask your agent to compare the last complete week of Direct costs with Metrika visits by UTM campaign. Require explicit dates, currency, time zone and unmatched campaign keys in the output. Clicks and visits measure different events.
 
-Pick a folder that will store configuration/state on your machine:
-- Example: `/path/to/mcp-state/yandex-direct-metrica-mcp`
+## Analysis and local files
 
-Inside it, create `accounts.json`:
-```json
-{
-  "accounts": [
-    {
-      "id": "example_project",
-      "name": "Example project",
-      "direct_client_login": "example-client-login",
-      "metrica_counter_ids": ["12345678"]
-    }
-  ]
-}
-```
-
-Notes:
-- `id` must be **unique**. If one Direct client login maps to multiple sites/counters, create multiple profiles with different `id`.
-- `metrica_counter_ids` is an allow-list for that profile (used by dashboard + joins).
-
-## 2) Create an `.env`
-
-Copy `.env.example` and fill it:
-- OAuth token(s)
-- Direct defaults (`YANDEX_DIRECT_CLIENT_LOGIN`, optional `YANDEX_DIRECT_CLIENT_LOGINS`)
-- Metrica allow-list (`YANDEX_METRICA_COUNTER_IDS`)
-- Optional Wordstat Search API credentials:
-  - `YANDEX_SEARCH_API_FOLDER_ID`
-  - `YANDEX_SEARCH_API_API_KEY` or `YANDEX_SEARCH_API_IAM_TOKEN`
-  - service account in that folder with `search-api.webSearch.user`
-  - API key scope `yc.search-api.execute` if API key scopes are configured
-
-Wordstat via Yandex Search API does **not** use Direct OAuth. If Wordstat returns permission errors, check the folder id, service-account role, and API key scope.
-
-Recommended defaults for public/read-only usage:
-- `MCP_WRITE_ENABLED=false`
-- `HF_WRITE_ENABLED=false`
-- `MCP_PUBLIC_READONLY=true`
-
-## 3) Add MCP to Claude Code
-
-Build locally:
-```bash
-docker build -t yandex-direct-metrica-mcp:local .
-```
-
-Notes:
-- `docker build ...` produces a **public read-only** image by default.
-- If you really need a local PRO image, build with:
-  - `docker build --build-arg MCP_EDITION=pro --build-arg MCP_PUBLIC_READONLY=false -t yandex-direct-metrica-mcp:pro .`
-  - If you need BI Option 2, install the private PRO plug-in during build via `--build-arg MCP_PLUGIN_PIP="..."` (see `docs/pro-plugin.md`).
-
-Add to Claude Code:
-```bash
-claude mcp add yandex-direct-metrica-mcp -- \
-  docker run --rm -i \
-    --env-file /path/to/your/.env \
-    -e MCP_ACCOUNTS_FILE=/data/accounts.json \
-    -v /path/to/your/state:/data \
-    yandex-direct-metrica-mcp:local
-```
-
-Verify:
-```bash
-claude mcp list
-```
-
-## 4) First checks
-
-In Claude Code, try:
-- “List accounts from the server.”
-- “Generate `dashboard.generate_option1` for all accounts for the last 30 days **to yesterday**, save into `/path/to/dashboards`, `all_accounts=true`, `return_data=false`, and give me the HTML path.”
+- `join.hf.direct_vs_metrica_by_utm` needs `campaign_id`, the exact `utm_campaign` value from the landing URL, `counter_id`, `date_from` and `date_to`. Confirm that the tag uniquely identifies the campaign.
+- `dashboard.generate_option1` writes HTML and JSON under `MCP_DASHBOARD_ROOT` (default `/data/dashboards`). Set `output_dir` to a relative folder such as `reports`. Treat artifacts as private, restrict access and remove them when no longer needed.
+- If the Audience profile endpoint returns HTTP 404, `audience.user_info` can verify read access via the segments endpoint without returning segment data.

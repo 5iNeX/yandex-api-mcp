@@ -4,7 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 
 const url = new URL(process.env.MCP_URL || "http://127.0.0.1:8001/sse");
-const client = new Client({ name: "yandex-api-mcp-live-check", version: "0.1.0" });
+const client = new Client({ name: "yandex-api-mcp-live-check", version: "1.0.0" });
 const results = [];
 
 function dataFrom(result) {
@@ -19,17 +19,10 @@ async function probe(name, args = {}) {
     const error = result.isError || (data && typeof data === "object" && (data.error || data.error_code));
     const record = { tool: name, status: error ? "api_error" : "ok" };
     if (!error && data && typeof data === "object") record.shape = Object.keys(data).slice(0, 10);
-    if (error) {
-      const message = typeof data === "string" ? data : JSON.stringify(data);
-      record.detail = message.replace(/(?:Bearer|OAuth)\s+\S+/gi, "[AUTH REDACTED]")
-        .replace(/(?:access_token|refresh_token|client_secret)[^,\s}]*/gi, "[REDACTED]")
-        .replace(/https?:[^\s]+/g, "[URL]").slice(0, 220);
-    }
     results.push(record);
     return error ? null : data;
   } catch (error) {
-    results.push({ tool: name, status: "failed", error_type: error?.constructor?.name || "Error",
-      detail: String(error?.message || "").replace(/https?:[^\s]+/g, "[URL]").slice(0, 180) });
+    results.push({ tool: name, status: "failed", error_type: error?.constructor?.name || "Error" });
     return null;
   }
 }

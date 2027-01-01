@@ -28,3 +28,12 @@ tests/
 scripts/
 repos/
 mcp/state/
+**/.env*
+**/*.pem
+**/*.key
+**/oauth*.json
+**/accounts.json
+**/projects.json
+**/._*
+private/
+backups/

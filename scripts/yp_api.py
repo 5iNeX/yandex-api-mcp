@@ -283,7 +283,7 @@ def main() -> int:
     subs = parser.add_subparsers(dest="command", required=True)
     subs.add_parser("setup")
     auth = subs.add_parser("oauth")
-    auth.add_argument("services", nargs="*", choices=sorted(SCOPES))
+    auth.add_argument("services", nargs="*", metavar="SERVICE", help=", ".join(sorted(SCOPES)))
     subs.add_parser("refresh")
     subs.add_parser("discover")
     subs.add_parser("doctor")
@@ -304,6 +304,8 @@ def main() -> int:
     logs = subs.add_parser("logs")
     logs.add_argument("--tail", type=int, default=80)
     args = parser.parse_args()
+    if args.command == "oauth" and set(args.services) - SCOPES.keys():
+        auth.error("Unknown service. Choose from " + ", ".join(sorted(SCOPES)))
     try:
         if args.command == "setup": setup()
         elif args.command == "oauth": oauth(args.services)
@@ -325,11 +327,15 @@ def main() -> int:
         elif args.command == "tunnel":
             subprocess.run(["systemctl", "status", "tunnel-client.service", "--no-pager"], check=False)
         elif args.command == "connector":
+            print("Streamable HTTP: http://127.0.0.1:8001/mcp")
             print("SSE: http://127.0.0.1:8001/sse")
             print(f"Stdio: docker exec -i {CONTAINER} node gateway/index.mjs")
             print("ChatGPT: install and configure OpenAI Secure MCP Tunnel separately; point its stdio command at the line above.")
         elif args.command == "logs":
             compose("logs", "--tail", str(args.tail), check=False)
+    except subprocess.CalledProcessError as exc:
+        print(f"Command failed with exit code {exc.returncode}", file=sys.stderr)
+        return 1
     except (RuntimeError, OSError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

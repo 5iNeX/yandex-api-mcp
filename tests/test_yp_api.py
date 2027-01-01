@@ -92,3 +92,17 @@ def test_doctor_allows_unconfigured_optional_tunnel(tmp_path, monkeypatch, capsy
 
     assert cli.doctor() == 0
     assert "SKIP  Tunnel service (optional)" in capsys.readouterr().out
+
+
+def test_oauth_cli_default_and_unknown_services(tmp_path, monkeypatch):
+    cli = load_cli(tmp_path, monkeypatch)
+    calls = []
+    monkeypatch.setattr(cli, "oauth", calls.append)
+    monkeypatch.setattr(cli.sys, "argv", ["yp-api", "oauth"])
+    assert cli.main() == 0
+    assert calls == [[]]
+    monkeypatch.setattr(cli.sys, "argv", ["yp-api", "oauth", "typo"])
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 2
+    assert calls == [[]]

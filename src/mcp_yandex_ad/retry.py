@@ -42,11 +42,15 @@ def _sleep_seconds(
     delay = min(max_delay, base_delay * (2 ** max(0, attempt - 1)))
     # small jitter to avoid herd behaviour
     delay *= 0.8 + random.random() * 0.4  # noqa: S311 - non-crypto jitter
-    return max(0.0, delay)
+    return max(0.0, min(delay, max_delay))
 
 
 def is_transient_error(exc: Exception) -> bool:
-    if isinstance(exc, (requests.Timeout, requests.ConnectionError)):
+    # HTTP wrappers keep the transport exception as their explicit cause.
+    cause = exc.__cause__ or exc
+    if isinstance(cause, requests.exceptions.SSLError):
+        return False
+    if isinstance(cause, (requests.Timeout, requests.ConnectionError)):
         return True
     if isinstance(exc, direct_exceptions.YandexDirectRequestsLimitError):
         return True
@@ -91,6 +95,14 @@ def with_retries(
             if attempt >= max_attempts or not is_transient_error(exc):
                 raise
             delay = _sleep_seconds(attempt, base_delay_seconds, max_delay_seconds)
+            headers = getattr(getattr(exc, "response", None), "headers", None) or {}
+            retry_after = str(headers.get("Retry-After", "")).strip()
+            if retry_after.isascii() and retry_after.isdecimal():
+                minimum = float(retry_after)
+                if minimum > max_delay_seconds:
+                    # Return control to the caller instead of retrying too early.
+                    raise
+                delay = max(delay, minimum)
             # keep a monotonic read so tests can inject clock if needed
             _ = now_fn()
             sleep_fn(delay)

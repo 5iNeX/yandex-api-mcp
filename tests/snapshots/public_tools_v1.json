@@ -487,7 +487,7 @@
           "type": "boolean"
         },
         "output_dir": {
-          "description": "When set, write HTML+JSON files to this directory.",
+          "description": "Write HTML and JSON under MCP_DASHBOARD_ROOT (default /data/dashboards).",
           "type": "string"
         },
         "return_data": {
@@ -1638,7 +1638,7 @@
           "type": "integer"
         },
         "campaign_name": {
-          "description": "Optional campaign name (used to infer utm_campaign).",
+          "description": "Optional display name, never used to infer utm_campaign.",
           "type": "string"
         },
         "counter_id": {
@@ -1662,6 +1662,13 @@
           "type": "string"
         }
       },
+      "required": [
+        "campaign_id",
+        "utm_campaign",
+        "counter_id",
+        "date_from",
+        "date_to"
+      ],
       "type": "object"
     }
   },

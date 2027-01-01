@@ -3,14 +3,9 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 
-const client = new Client({ name: "yandex-api-mcp-webmaster-check", version: "0.1.0" });
+const client = new Client({ name: "yandex-api-mcp-webmaster-check", version: "1.0.0" });
 const results = [];
 const data = new Map();
-
-function safeDetail(value) {
-  return String(value).replace(/https?:[^\s]+/g, "[URL]")
-    .replace(/(?:Bearer|OAuth)\s+\S+/gi, "[AUTH REDACTED]").slice(0, 150);
-}
 
 async function probe(name, args = {}) {
   try {
@@ -19,14 +14,14 @@ async function probe(name, args = {}) {
     let payload;
     try { payload = JSON.parse(body); } catch { payload = body; }
     if (response.isError || payload?.error || (typeof payload === "string" && /^HTTP [45]\d\d/.test(payload))) {
-      results.push({ name, status: "error", detail: safeDetail(payload?.error?.message || body) });
+      results.push({ name, status: "error" });
       return null;
     }
     results.push({ name, status: "ok", keys: payload && typeof payload === "object" ? Object.keys(payload).slice(0, 6) : [] });
     data.set(name, payload);
     return payload;
   } catch (error) {
-    results.push({ name, status: "error", detail: safeDetail(error?.message || error) });
+    results.push({ name, status: "error" });
     return null;
   }
 }

@@ -16,7 +16,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const server = new McpServer({ name: "yandex-api-mcp-core", version: "0.1.0" });
+  const server = new McpServer({ name: "yandex-api-mcp-core", version: "1.0.0" });
 
   registerServerTools(server);
   registerWebmasterTools(server);
@@ -26,7 +26,7 @@ async function main(): Promise<void> {
 
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error("Yandex API MCP core v0.1.0 started");
+  console.error("Yandex API MCP core v1.0.0 started");
 }
 
 main().catch((error) => {

@@ -7,7 +7,7 @@ from pathlib import Path
 from .accounts import AccountProfile, load_accounts_registry
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class AppConfig:
     access_token: str | None
     refresh_token: str | None
@@ -111,8 +111,8 @@ def _apply_public_edition_overrides(config: AppConfig) -> AppConfig:
 
 def load_config() -> AppConfig:
     edition = _read_edition_marker() or (os.getenv("MCP_EDITION") or "").strip().lower() or None
-    if edition not in {None, "public", "pro"}:
-        edition = None
+    if edition != "pro":
+        edition = "public"
     direct_client_login = os.getenv("YANDEX_DIRECT_CLIENT_LOGIN")
     direct_client_logins = _split_csv(os.getenv("YANDEX_DIRECT_CLIENT_LOGINS"))
     if not direct_client_logins and direct_client_login:

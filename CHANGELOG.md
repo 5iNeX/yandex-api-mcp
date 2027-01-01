@@ -2,6 +2,14 @@
 
 All notable changes to this MCP project will be documented in this file.
 
+## 1.0.0 - 2027-01-01
+
+- Added stateless Streamable HTTP alongside stdio and SSE, exact Origin filtering and an explicit public catalog of 151 tools.
+- Hardened OAuth and service error handling, bounded Direct report polling, fixed project and sandbox selection, and improved Audience and Wordstat handling.
+- Require explicit UTM campaign mappings for joins. Restrict public dashboard files to MCP_DASHBOARD_ROOT and escape inline JSON.
+- Updated both MCP SDKs, switched TAPI serialization to standard JSON and added offline transport and catalog checks. See SECURITY.md for remaining dependency alerts.
+- Refreshed the English and Russian guides, catalog, roadmap, attribution and contribution process.
+
 ## 0.1.0 - 2026-09-30 (yandex-api-mcp branch)
 
 - Rewrote the root Russian README as a standalone first-install guide for all six services, OAuth permissions, Cloud keys, project discovery, MCP clients, ChatGPT Tunnel, security and troubleshooting; aligned the English summary and deployment guides.
@@ -16,7 +24,9 @@ All notable changes to this MCP project will be documented in this file.
 - Hardened the mixed `metrica.logs_export` tool: public mode now blocks `create`, `clean`, and `cancel` at both gateway and Python backend. Mutating Python calls to Logs API, Direct, Metrika Management and Audience are never retried automatically. Extended gateway classification to cover mutating human-friendly Direct/Metrika tools.
 - Added the migration audit, deployment guides, end-to-end probe and regression tests. See `MIGRATION_REPORT.md`.
 
-## Unreleased
+## Earlier development notes
+
+Versions below refer to the predecessor yandex-direct-metrica-mcp distribution.
 
 - Docs: Russian README is now the root README; the English project overview is available as `README.en.md`.
 - Docs: added detailed Russian documentation for the fork's Linux installer and ChatGPT Tunnel.

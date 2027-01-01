@@ -7,17 +7,28 @@ type OAuthState = {
 
 let refreshPromise: Promise<string> | null = null;
 
-function readState(): OAuthState {
+function readCredentials(file: string): OAuthState {
+  try {
+    const data = JSON.parse(readFileSync(file, "utf8"));
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error();
+    return data;
+  } catch {
+    // JSON.parse errors may include a snippet of the credentials file.
+    throw new Error("Cannot read OAuth JSON. Check file permissions and format.");
+  }
+}
+
+export function readState(): OAuthState {
   const file = process.env.YANDEX_OAUTH_FILE;
   if (!file) return {
-    access_token: process.env.YANDEX_OAUTH_TOKEN,
+    access_token: process.env.YANDEX_OAUTH_TOKEN || process.env.YANDEX_ACCESS_TOKEN,
     refresh_token: process.env.YANDEX_REFRESH_TOKEN,
     client_id: process.env.YANDEX_CLIENT_ID,
     client_secret: process.env.YANDEX_CLIENT_SECRET
   };
-  const state = JSON.parse(readFileSync(file, "utf8")) as OAuthState;
+  const state = readCredentials(file);
   if (process.env.YANDEX_OAUTH_APP_FILE) {
-    const app = JSON.parse(readFileSync(process.env.YANDEX_OAUTH_APP_FILE, "utf8")) as OAuthState;
+    const app = readCredentials(process.env.YANDEX_OAUTH_APP_FILE);
     state.client_id ||= app.client_id;
     state.client_secret ||= app.client_secret;
   }
@@ -28,7 +39,7 @@ function saveState(state: OAuthState): void {
   const file = process.env.YANDEX_OAUTH_FILE;
   if (!file) return;
   const temp = `${file}.${process.pid}.tmp`;
-  writeFileSync(temp, JSON.stringify(state), { mode: 0o600 });
+  writeFileSync(temp, JSON.stringify(state), { mode: 0o600, flag: "wx" });
   chmodSync(temp, 0o600);
   renameSync(temp, file);
 }
@@ -45,7 +56,7 @@ export async function accessToken(forceRefresh = false): Promise<string> {
   if (refreshPromise) return refreshPromise;
   refreshPromise = (async () => {
     const response = await fetch("https://oauth.yandex.ru/token", {
-      method: "POST", signal: AbortSignal.timeout(30000),
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(30000),
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: state.refresh_token!,
         client_id: state.client_id!, client_secret: state.client_secret! })
@@ -60,6 +71,7 @@ export async function accessToken(forceRefresh = false): Promise<string> {
     if (process.env.YANDEX_OAUTH_APP_FILE) delete updated.client_secret;
     saveState(updated);
     process.env.YANDEX_OAUTH_TOKEN = token.access_token;
+    if (updated.refresh_token) process.env.YANDEX_REFRESH_TOKEN = updated.refresh_token;
     return token.access_token;
   })();
   try { return await refreshPromise; } finally { refreshPromise = null; }

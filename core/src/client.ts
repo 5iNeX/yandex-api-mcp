@@ -23,8 +23,18 @@ import { assertWriteAllowed } from "./policy.js";
 
 const MAX_RETRIES = 3;
 const INITIAL_DELAY_MS = 1000;
+const READ_DIRECT_METHODS = new Set(["get", "check", "checkDirty", "hasSearchVolume", "deduplicate"]);
+const API_ORIGINS = new Set([WEBMASTER_BASE_URL, METRIKA_BASE_URL,
+  new URL(DIRECT_BASE_URL).origin, new URL(DIRECT_SANDBOX_BASE_URL).origin]);
+
+function apiUrl(path: string, base: string): URL {
+  const url = new URL(path, base);
+  if (!API_ORIGINS.has(url.origin)) throw new Error("Untrusted Yandex API endpoint");
+  return url;
+}
 
 interface YandexErrorResponse {
+  error?: DirectApiError;
   error_code?: string;
   error_message?: string;
   message?: string;
@@ -77,7 +87,7 @@ class YandexClient {
   }
 
   async request<T>(method: string, path: string, options?: RequestOptions): Promise<T> {
-    const url = new URL(path, options?.baseUrl ?? WEBMASTER_BASE_URL);
+    const url = apiUrl(path, options?.baseUrl ?? WEBMASTER_BASE_URL);
 
     if (options?.params) {
       for (const [key, value] of Object.entries(options.params)) {
@@ -95,6 +105,7 @@ class YandexClient {
 
     const fetchOptions: RequestInit = {
       method,
+      redirect: "error",
       headers,
     };
 
@@ -117,8 +128,11 @@ class YandexClient {
       try {
         response = await fetch(url.toString(), { ...fetchOptions, signal: AbortSignal.timeout(30000) });
       } catch (err) {
-        lastError = err instanceof Error ? err : new Error(String(err));
-        if (mayRetry && attempt < MAX_RETRIES) continue;
+        const cause = (err as { cause?: { code?: string } })?.cause?.code;
+        const transient = (err instanceof Error && err.name === "TimeoutError") ||
+          ["ECONNRESET", "EAI_AGAIN", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET"].includes(cause ?? "");
+        lastError = new Error(`Request failed on ${method} ${url.pathname}. Check network and endpoint configuration.`);
+        if (mayRetry && transient && attempt < MAX_RETRIES) continue;
         throw lastError;
       }
 
@@ -126,6 +140,7 @@ class YandexClient {
       if (units) this.lastUnits = units;
 
       if (response.status === 401 && !refreshed && !this.project.token && !(options?.service === "webmaster" && process.env.YANDEX_WEBMASTER_TOKEN_DISTINCT === "true")) {
+        await response.body?.cancel();
         headers.Authorization = buildAuthHeader(options?.authScheme ?? "OAuth", await this.token(true, options?.service));
         refreshed = true;
         attempt -= 1;
@@ -133,6 +148,7 @@ class YandexClient {
       }
 
       if (response.status === 429 || response.status >= 500) {
+        await response.body?.cancel();
         const requestId = response.headers.get("RequestId") || response.headers.get("X-Request-Id");
         lastError = new Error(`HTTP ${response.status} on ${method} ${path}${requestId ? ` (RequestId ${requestId})` : ""}; retry after backoff`);
         if (mayRetry && attempt < MAX_RETRIES) {
@@ -148,7 +164,11 @@ class YandexClient {
         let detail = "Request failed";
         try {
           const errorBody = (await response.json()) as YandexErrorResponse;
-          if (errorBody.error_code || errorBody.error_message) {
+          if (errorBody.error?.error_code !== undefined) {
+            const direct = errorBody.error;
+            detail = `Direct API error ${direct.error_code}. Verify method parameters and permissions.`;
+            if (!requestId && direct.request_id) detail += ` (RequestId ${direct.request_id})`;
+          } else if (errorBody.error_code || errorBody.error_message) {
             detail = `${errorBody.error_code ?? "UNKNOWN"}: ${errorBody.error_message ?? errorBody.message ?? "No message"}`;
           } else if (errorBody.message) {
             detail = errorBody.message;
@@ -164,8 +184,8 @@ class YandexClient {
         return undefined as T;
       }
 
-      const data = (await response.json()) as T;
-      return data;
+      try { return (await response.json()) as T; }
+      catch { throw new Error(`Invalid JSON on ${method} ${url.pathname}. Verify endpoint and response format.`); }
     }
 
     throw lastError ?? new Error(`Request failed after ${MAX_RETRIES} retries`);
@@ -179,6 +199,9 @@ class YandexClient {
     if (method.toUpperCase() !== "GET" && !(method.toUpperCase() === "POST" && path.endsWith("/query-analytics/list"))) {
       assertWriteAllowed(`Webmaster ${method} ${path}`);
     }
+    if (options?.hostId !== undefined && !/^[^/\\?#%$\s]+$/.test(options.hostId)) {
+      throw new Error("Invalid Webmaster host ID. Use the ID from hosts_list.");
+    }
     const userId = await this.getUserId();
     const version = options?.apiVersion ?? "v4";
     let fullPath = `/${version}/user/${userId}${path}`;
@@ -191,6 +214,7 @@ class YandexClient {
       params: options?.params,
       body: options?.body,
       service: "webmaster",
+      retryable: path.endsWith("/query-analytics/list") && method.toUpperCase() === "POST",
     });
   }
 
@@ -210,20 +234,23 @@ class YandexClient {
     fileName = "data.csv"
   ): Promise<T> {
     assertWriteAllowed(`Metrika upload ${path}`);
-    const url = new URL(path, METRIKA_BASE_URL);
+    const url = apiUrl(path, METRIKA_BASE_URL);
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined) url.searchParams.set(key, String(value));
     }
     const form = new FormData();
     form.append("file", new Blob([fileContent], { type: "text/csv" }), fileName);
     let response = await fetch(url.toString(), {
+      redirect: "error",
       method: "POST",
       headers: { Authorization: buildAuthHeader("OAuth", await this.token()) },
       body: form,
       signal: AbortSignal.timeout(60000),
     });
     if (response.status === 401 && !this.project.token) {
+      await response.body?.cancel();
       response = await fetch(url.toString(), {
+        redirect: "error",
         method: "POST", headers: { Authorization: buildAuthHeader("OAuth", await this.token(true)) },
         body: form, signal: AbortSignal.timeout(60000)
       });
@@ -236,12 +263,15 @@ class YandexClient {
 
   // Logs API part download returns raw TSV, not JSON.
   async metrikaDownload(path: string): Promise<string> {
-    const url = new URL(path, METRIKA_BASE_URL);
+    const url = apiUrl(path, METRIKA_BASE_URL);
     let response = await fetch(url.toString(), {
+      redirect: "error",
       headers: { Authorization: buildAuthHeader("OAuth", await this.token()) }, signal: AbortSignal.timeout(60000)
     });
     if (response.status === 401 && !this.project.token) {
+      await response.body?.cancel();
       response = await fetch(url.toString(), {
+        redirect: "error",
         headers: { Authorization: buildAuthHeader("OAuth", await this.token(true)) }, signal: AbortSignal.timeout(60000)
       });
     }
@@ -252,7 +282,7 @@ class YandexClient {
   }
 
   async directRequest<T>(service: string, method: string, params: unknown): Promise<T> {
-    if (!["get", "check", "checkDirty", "hasSearchVolume", "deduplicate"].includes(method)) {
+    if (!READ_DIRECT_METHODS.has(method)) {
       assertWriteAllowed(`Direct ${service}.${method}`);
     }
     const url = `${directBaseUrl(this.project.direct.sandbox)}/${service}`;
@@ -262,7 +292,7 @@ class YandexClient {
       body: { method, params },
       authScheme: "Bearer",
       extraHeaders,
-      retryable: ["get", "check", "checkDirty", "hasSearchVolume", "deduplicate"].includes(method),
+      retryable: READ_DIRECT_METHODS.has(method),
     });
     // Direct reports request-level errors in the body ({"error": {...}}),
     // possibly with a successful HTTP status — response.ok alone is not enough.
@@ -289,10 +319,11 @@ class YandexClient {
       skipReportSummary: "true",
     };
     if (this.project.direct.client_login) headers["Client-Login"] = this.project.direct.client_login;
-    let res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
+    let res = await fetch(url, { method: "POST", redirect: "error", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
     if (res.status === 401 && !this.project.token) {
+      await res.body?.cancel();
       headers.Authorization = buildAuthHeader("Bearer", await this.token(true));
-      res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
+      res = await fetch(url, { method: "POST", redirect: "error", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
     }
     const units = res.headers.get("Units");
     if (units) this.lastUnits = units;

@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import threading
+from tempfile import NamedTemporaryFile
 import time
 from collections.abc import AsyncIterator
 from contextvars import ContextVar
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from mcp.server import Server
-from mcp.types import TextContent, Tool
+from mcp.types import CallToolResult, TextContent, Tool
 
 from .accounts import AccountProfile, load_accounts_registry
 from .accounts_store import delete_account, read_accounts_file, upsert_account
@@ -46,7 +47,7 @@ from .search_client import (
 from .tools import tool_definitions
 from .wordstat_client import WORDSTAT_API_BASE, WordstatClient, WordstatError
 from .wordstat_utils import merge_wordstat_candidate, wordstat_provider_items
-from .audience_client import AudienceClient
+from .audience_client import AudienceClient, audience_access_info
 
 logger = logging.getLogger("yandex-direct-metrica-mcp")
 
@@ -2490,10 +2491,15 @@ def _ok_result(ctx: AppContext, tool: str, payload: dict[str, Any]) -> tuple[lis
     return _text_response(payload), payload
 
 
-def _error_response(tool: str, exc: Exception) -> list[TextContent]:
+def _tool_failure(payload: dict[str, Any]) -> CallToolResult:
+    return CallToolResult(content=_text_response(payload), structuredContent=payload, isError=True)
+
+
+def _error_response(tool: str, exc: Exception) -> CallToolResult:
     payload = normalize_error(tool, exc)
-    logger.error("%s failed: %s", tool, payload["error"].get("message", exc.__class__.__name__))
-    return _text_response(payload)
+    error = payload["error"]
+    logger.error("%s failed: %s request_id=%s", tool, error["type"], error.get("request_id"))
+    return _tool_failure(payload)
 
 
 def _is_write_tool(name: str, args: dict[str, Any] | None = None) -> bool:
@@ -3719,7 +3725,8 @@ def _dashboard_build_audience_block(
 
 
 def _dashboard_render_html(template: str, *, data_json: str) -> str:
-    return template.replace("/*__DATA_JSON__*/", data_json)
+    # Keep provider-supplied values inside the inline JSON script.
+    return template.replace("/*__DATA_JSON__*/", data_json.replace("<", r"\u003c"))
 
 
 def _dashboard_build_compact_result(data: dict[str, Any], *, warnings: list[str], coverage: dict[str, Any]) -> dict[str, Any]:
@@ -4559,7 +4566,28 @@ def _dashboard_metrica_is_yandex_direct_engine(engine_name: str) -> bool:
     return ("яндекс.директ" in lowered) or ("директ" in lowered) or ("yandex" in lowered and "direct" in lowered)
 
 
+def _dashboard_directory(value: str) -> Path:
+    root = Path(os.getenv("MCP_DASHBOARD_ROOT") or "/data/dashboards").expanduser().resolve()
+    directory = (root / value).resolve()
+    if not directory.is_relative_to(root):
+        raise ValueError("output_dir must be inside MCP_DASHBOARD_ROOT")
+    return directory
+
+
+def _write_dashboard_file(path: Path, data: str) -> None:
+    # Replace the directory entry atomically, without following existing file links.
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
+        try:
+            tmp.write(data)
+            tmp.close()
+            Path(tmp.name).replace(path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+
 def _dashboard_generate_option1(ctx: AppContext, args: dict[str, Any]) -> dict[str, Any]:
+    if args.get("output_dir") and getattr(ctx.config, "public_readonly", True):
+        args = {**args, "output_dir": str(_dashboard_directory(str(args["output_dir"])))}
     date_from_s = str(args.get("date_from") or "").strip()
     date_to_s = str(args.get("date_to") or "").strip()
     if not date_from_s or not date_to_s:
@@ -4675,9 +4703,9 @@ def _dashboard_generate_option1(ctx: AppContext, args: dict[str, Any]) -> dict[s
             out_dir.mkdir(parents=True, exist_ok=True)
             data_path = out_dir / f"{base}.json"
             page_path = out_dir / f"{base}.html"
-            data_path.write_text(data_json, encoding="utf-8")
+            _write_dashboard_file(data_path, data_json)
             if html is not None:
-                page_path.write_text(html, encoding="utf-8")
+                _write_dashboard_file(page_path, html)
             html_path = str(page_path)
             json_path = str(data_path)
 
@@ -5693,9 +5721,9 @@ def _dashboard_generate_option1(ctx: AppContext, args: dict[str, Any]) -> dict[s
         out_dir.mkdir(parents=True, exist_ok=True)
         data_path = out_dir / f"{base}.json"
         page_path = out_dir / f"{base}.html"
-        data_path.write_text(data_json, encoding="utf-8")
+        _write_dashboard_file(data_path, data_json)
         if html is not None:
-            page_path.write_text(html, encoding="utf-8")
+            _write_dashboard_file(page_path, html)
         html_path = str(page_path)
         json_path = str(data_path)
 
@@ -5780,9 +5808,9 @@ def _dashboard_generate_pro_html(ctx: AppContext, args: dict[str, Any]) -> dict[
         out_dir.mkdir(parents=True, exist_ok=True)
         data_path = out_dir / f"{base_name}.json"
         page_path = out_dir / f"{base_name}.html"
-        data_path.write_text(data_json, encoding="utf-8")
+        _write_dashboard_file(data_path, data_json)
         if html is not None:
-            page_path.write_text(html, encoding="utf-8")
+            _write_dashboard_file(page_path, html)
         html_path = str(page_path)
         json_path = str(data_path)
 
@@ -7178,6 +7206,8 @@ async def call_tool(name: str, arguments: dict[str, Any] | None = None) -> Any:
             finally:
                 _TWO_PHASE_BYPASS.reset(token)
 
+            if isinstance(out, CallToolResult) and out.isError:
+                return out
             structured: Any = None
             if isinstance(out, tuple) and len(out) == 2:
                 structured = out[1]
@@ -7330,7 +7360,7 @@ async def call_tool(name: str, arguments: dict[str, Any] | None = None) -> Any:
             data = hf_direct_handle(name, scoped, args)
             return _ok_result(ctx, name, data)
         except HFError as exc:
-            return _text_response(hf_payload(tool=name, status="error", message=str(exc)))
+            return _tool_failure(hf_payload(tool=name, status="error", message=str(exc)))
         except Exception as exc:  # pragma: no cover
             return _error_response(name, exc)
 
@@ -7339,13 +7369,11 @@ async def call_tool(name: str, arguments: dict[str, Any] | None = None) -> Any:
             data = hf_metrica_handle(name, ctx, args)
             return _ok_result(ctx, name, data)
         except HFError as exc:
-            return _ok_result(ctx, name, hf_payload(tool=name, status="error", message=str(exc)))
+            return _tool_failure(hf_payload(tool=name, status="error", message=str(exc)))
         except Exception as exc:  # pragma: no cover
             normalized = normalize_error(name, exc)["error"]
-            logger.error("%s failed: %s", name, normalized.get("message", exc.__class__.__name__))
-            return _ok_result(
-                ctx,
-                name,
+            logger.error("%s failed: %s request_id=%s", name, normalized["type"], normalized.get("request_id"))
+            return _tool_failure(
                 hf_payload(
                     tool=name,
                     status="error",
@@ -7365,7 +7393,7 @@ async def call_tool(name: str, arguments: dict[str, Any] | None = None) -> Any:
             data = hf_join_handle(name, scoped, args)
             return _ok_result(ctx, name, data)
         except HFError as exc:
-            return _text_response(hf_payload(tool=name, status="error", message=str(exc)))
+            return _tool_failure(hf_payload(tool=name, status="error", message=str(exc)))
         except Exception as exc:  # pragma: no cover
             return _error_response(name, exc)
 
@@ -7374,7 +7402,7 @@ async def call_tool(name: str, arguments: dict[str, Any] | None = None) -> Any:
             data = hf_wordstat_handle(name, ctx, args)
             return _ok_result(ctx, name, data)
         except HFError as exc:
-            return _text_response(hf_payload(tool=name, status="error", message=str(exc)))
+            return _tool_failure(hf_payload(tool=name, status="error", message=str(exc)))
         except Exception as exc:  # pragma: no cover
             return _error_response(name, exc)
 
@@ -7383,7 +7411,7 @@ async def call_tool(name: str, arguments: dict[str, Any] | None = None) -> Any:
             data = hf_audience_handle(name, ctx, args)
             return _ok_result(ctx, name, data)
         except HFError as exc:
-            return _text_response(hf_payload(tool=name, status="error", message=str(exc)))
+            return _tool_failure(hf_payload(tool=name, status="error", message=str(exc)))
         except Exception as exc:  # pragma: no cover
             return _error_response(name, exc)
 
@@ -7426,7 +7454,7 @@ async def call_tool(name: str, arguments: dict[str, Any] | None = None) -> Any:
 
     if name == "audience.user_info":
         try:
-            data = ctx._audience_call("GET", "/user/info")
+            data = audience_access_info(ctx._audience_call)
             return _ok_result(ctx, name, data)
         except Exception as exc:  # pragma: no cover
             return _error_response(name, exc)
@@ -8030,14 +8058,7 @@ async def call_tool(name: str, arguments: dict[str, Any] | None = None) -> Any:
     except Exception as exc:  # pragma: no cover - defensive
         return _error_response(name, exc)
 
-    # Skeleton implementation for the remaining tools.
-    payload = {
-        "tool": name,
-        "arguments": args,
-        "status": "not_implemented",
-        "note": "MCP skeleton only; implement API calls next.",
-    }
-    return _text_response(payload)
+    return _error_response(name, ToolNotAvailableError(name, "No handler registered for this tool."))
 
 
 async def run_server(transport: str = "stdio", port: int = 8000) -> None:

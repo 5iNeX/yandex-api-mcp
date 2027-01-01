@@ -6,7 +6,7 @@ services:
       args:
         MCP_EDITION: public
         MCP_PUBLIC_READONLY: "true"
-    image: local/yandex-api-mcp:0.1.0
+    image: local/yandex-api-mcp:1.0.0
     restart: unless-stopped
     environment:
       MCP_BIND_HOST: 0.0.0.0

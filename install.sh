@@ -20,7 +20,7 @@ if [ "$repo_dir" != "$target" ]; then
   tar -C "$repo_dir" --exclude=.git --exclude=node_modules --exclude=core/node_modules \
     --exclude=core/dist --exclude=.venv --exclude=graphify-out \
     --exclude=state --exclude=secrets --exclude=private --exclude=.env \
-    --exclude='*.key' -cf - . | tar -C "$target" -xf -
+    --exclude='.env.*' --exclude='*.pem' --exclude='*.key' --exclude=backups --exclude='oauth*.json' --exclude='accounts.json' --exclude='projects.json' -cf - . | tar -C "$target" -xf -
 fi
 chmod 700 "$target/state"
 chmod 750 "$target/secrets"

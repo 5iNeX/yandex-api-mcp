@@ -13,7 +13,7 @@ export function registerDirectReportTools(server: McpServer): void {
         .describe(
           "ReportDefinition params, e.g. { SelectionCriteria, FieldNames, ReportName, ReportType, DateRangeType, Format:'TSV', IncludeVAT:'NO' }"
         ),
-      max_polls: z.number().optional().describe("Max poll attempts if the report is queued (default 5)"),
+      max_polls: z.number().int().min(0).max(10).optional().describe("Max poll attempts if the report is queued (default 5)"),
     },
     async ({ project, report, max_polls }) => {
       const client = getClient(project);
@@ -29,7 +29,7 @@ export function registerDirectReportTools(server: McpServer): void {
         // (incl. 400 offline-queue overflow) falls through and is returned as-is.
         if ((res.status === 201 || res.status === 202) && attempt < limit) {
           attempt += 1;
-          const waitMs = (res.retryIn ?? 5) * 1000;
+          const waitMs = (res.retryIn && res.retryIn > 0 ? Math.min(res.retryIn, 60) : 5) * 1000;
           await new Promise((r) => setTimeout(r, waitMs));
           continue;
         }

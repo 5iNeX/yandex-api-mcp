@@ -44,6 +44,8 @@ def _parse_registry_payload(payload: Any) -> list[dict[str, Any]]:
     if isinstance(payload, list):
         return [x for x in payload if isinstance(x, dict)]
     if isinstance(payload, dict):
+        if isinstance(payload.get("projects"), list):
+            return [x for x in payload["projects"] if isinstance(x, dict)]
         if isinstance(payload.get("accounts"), list):
             return [x for x in payload["accounts"] if isinstance(x, dict)]
         if isinstance(payload.get("profiles"), list):
@@ -69,14 +71,20 @@ def load_accounts_registry(path: str | None) -> dict[str, AccountProfile]:
     try:
         items = _parse_registry_payload(payload)
         for item in items:
+            direct = item.get("direct") or {}
+            counters = item.get("metrica_counter_ids") or item.get("metricaCounterIds") or item.get("metrica_counters")
+            if not counters and item.get("default_counter"):
+                counters = [item["default_counter"]]
+            if counters and not isinstance(counters, list):
+                raise ValueError("Metrica counters must be an array")
             profile = AccountProfile(
                 id=str(item.get("id") or ""),
                 name=item.get("name"),
-                direct_client_login=item.get("direct_client_login") or item.get("directClientLogin"),
-                metrica_counter_ids=item.get("metrica_counter_ids")
-                or item.get("metricaCounterIds")
-                or item.get("metrica_counters"),
+                direct_client_login=direct.get("client_login") or item.get("direct_client_login") or item.get("directClientLogin"),
+                metrica_counter_ids=counters,
             ).normalized()
+            if profile.id in accounts:
+                raise ValueError("Duplicate project id")
             accounts[profile.id] = profile
     except Exception as exc:
         logger.warning("Failed to parse accounts registry file: %s (%s)", path, exc.__class__.__name__)

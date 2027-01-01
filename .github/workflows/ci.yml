@@ -6,15 +6,18 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   lint-changed:
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: pip
@@ -29,8 +32,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: pip
@@ -48,8 +51,8 @@ jobs:
   typescript:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
           cache: npm
@@ -57,18 +60,35 @@ jobs:
       - run: npm --prefix core ci
       - run: npm run build
       - run: npm test
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Verify the public stdio contract and generated documentation
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install .
+          node scripts/smoke.mjs
+          node docs/catalog.mjs > catalog.md
+          diff -u docs/tools.md catalog.md
 
   docker-public-smoke:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts
       - name: Build public image
         run: docker build -t yandex-api-mcp:ci .
       - name: MCP health smoke with dummy credentials
         run: |
-          docker run -d --name yandex-api-mcp-ci -e YANDEX_OAUTH_TOKEN=dummy -e YANDEX_ACCESS_TOKEN=dummy -e MCP_BIND_HOST=0.0.0.0 -p 127.0.0.1:8001:8001 yandex-api-mcp:ci
+          docker run -d -e MCP_PUBLIC_READONLY=false -e MCP_EDITION=pro --name yandex-api-mcp-ci -e YANDEX_OAUTH_TOKEN=dummy -e YANDEX_ACCESS_TOKEN=dummy -e MCP_BIND_HOST=0.0.0.0 -p 127.0.0.1:8001:8001 yandex-api-mcp:ci
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8001/healthz | grep -q '"status":"ok"'; then exit 0; fi
+            if curl -fsS http://127.0.0.1:8001/healthz | grep -q '"status":"ok"'; then
+              node scripts/smoke.mjs --docker
+              exit 0
+            fi
             sleep 1
           done
           docker logs yandex-api-mcp-ci
@@ -80,8 +100,8 @@ jobs:
       matrix:
         python: ["3.10", "3.11", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install pytest

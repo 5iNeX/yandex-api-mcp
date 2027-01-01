@@ -325,37 +325,21 @@ def handle(tool: str, ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
 
     if tool == "join.hf.direct_vs_metrica_by_utm":
         campaign_id = args.get("campaign_id")
-        campaign_name = args.get("campaign_name")
         utm_campaign = args.get("utm_campaign")
         counter_id = args.get("counter_id")
         date_from = args.get("date_from")
         date_to = args.get("date_to")
-        if (campaign_id is None and not campaign_name) or not counter_id or not date_from or not date_to:
-            raise HFError("campaign_id (or campaign_name), counter_id, date_from, date_to are required")
+        if campaign_id is None or not counter_id or not date_from or not date_to:
+            raise HFError("campaign_id, counter_id, date_from, date_to are required")
+        try:
+            resolved_campaign_id = int(campaign_id)
+        except (TypeError, ValueError) as exc:
+            raise HFError("campaign_id must be an integer") from exc
 
-        resolved_campaign_id: int | None = None
-        if campaign_id is not None:
-            try:
-                resolved_campaign_id = int(campaign_id)
-            except Exception as exc:
-                raise HFError("campaign_id must be an integer") from exc
-
-        if not utm_campaign:
-            if campaign_name:
-                utm_campaign = str(campaign_name)
-            elif resolved_campaign_id is not None:
-                campaigns = ctx._direct_get(  # type: ignore[attr-defined]
-                    "campaigns",
-                    {"SelectionCriteria": {"Ids": [resolved_campaign_id]}, "FieldNames": ["Id", "Name"]},
-                )
-                items = campaigns.get("result", {}).get("Campaigns") if isinstance(campaigns, dict) else None
-                if isinstance(items, list) and items and isinstance(items[0], dict):
-                    utm_campaign = _as_str(items[0].get("Name")).strip() or None
-
-        if not utm_campaign:
-            raise HFError("Could not resolve utm_campaign; pass utm_campaign explicitly.")
-        if resolved_campaign_id is None:
-            raise HFError("campaign_id is required for Direct report join.")
+        # A renamed campaign and its actual tracking tag can differ.
+        if not isinstance(utm_campaign, str) or not utm_campaign.strip():
+            raise HFError("Pass the actual utm_campaign from the landing URL explicitly.")
+        utm_campaign = utm_campaign.strip()
 
         direct = ctx._direct_report(  # type: ignore[attr-defined]
             _direct_campaign_performance_params(
@@ -411,6 +395,8 @@ def handle(tool: str, ctx: Any, args: dict[str, Any]) -> dict[str, Any]:
             status="ok",
             result={
                 "utm_campaign": utm_campaign,
+                "utm_source_evidence": "explicit_argument",
+                "attribution_scope": "aggregate_by_date",
                 "campaign_id": resolved_campaign_id,
                 "counter_id": str(counter_id),
                 "joined_by_date": joined,
